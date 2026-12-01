@@ -5,7 +5,7 @@ fn main() -> std::io::Result<()> {
     let mut stream = TcpStream::connect("127.0.0.1:7878")?;
 
     let message = b"Hello Server";
-    print!("Server sending: ");
+    print!("Client sending: ");
     message.iter().enumerate().for_each(|(_, x )| { print!("{}", *x as char); });
     stream.write_all(message)?;
     stream.flush()?;

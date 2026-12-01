@@ -14,6 +14,12 @@ fn handle_client(mut stream: TcpStream) -> std::io::Result<()> {
 
     if received.trim() == "Hello Server" {
         let reply = b"Hello Client";
+        print!("Server sending: ");
+        reply.iter().enumerate().for_each(|(_, x )| {
+            print!("{}", *x as char);
+
+        });
+        std::io::stdout().flush()?;
         stream.write_all(reply)?;
         stream.flush()?;
     } else {
