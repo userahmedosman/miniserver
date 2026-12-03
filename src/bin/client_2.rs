@@ -9,25 +9,32 @@ fn main() -> std::io::Result<()> {
     let mut writer = stream.try_clone()?;
     let mut reader = BufReader::new(stream);
 
-    let message = b"Hi server please replay!\n";
-    print!("Client_2 sending: ");
-    
-    let data = String::from_utf8_lossy(&message[..message.len()]);
-    print!("{data}");
-    writer.write_all(message)?;
-    writer.flush()?;
+    let stdin = std::io::stdin();
 
-    let mut response = String::new();
 
-    let bytes_read = reader.read_line(&mut response)?;
-    if bytes_read == 0{
-        println!("\nNo replay from server, very sad !!!");
-        return Ok(());
-    }else{
+    loop {
+        let mut message = String::new();
+        print!("Message: ");
+        std::io::stdout().flush()?;
+        stdin.read_line(&mut message)?;
 
-        println!("\nClient received: {response}");
+        if message.trim() == "exit" {
+            println!("Exiting");
+            std::process::exit(0);
+        }
+        writer.write_all(message.as_bytes())?;
+        writer.flush()?;
+
+        let mut response = String::new();
+
+        let bytes_read = reader.read_line(&mut response)?;
+        if bytes_read == 0 {
+            println!("\nNo replay from server, very sad !!!");
+            return Ok(());
+        } else {
+            println!("\nClient received: {response}");
+        }
     }
-
 
     Ok(())
 } 

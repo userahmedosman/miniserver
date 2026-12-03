@@ -56,7 +56,6 @@ fn main() -> std::io::Result<()> {
                 }
                 });
 
-                handler.join().unwrap();
             }
             Err(err) => {
                 eprintln!("Connection failed: {err}");
