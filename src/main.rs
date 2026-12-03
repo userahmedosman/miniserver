@@ -1,50 +1,42 @@
-use std::io::{Read, Write};
+use std::io::{Write};
+use std::io::{BufRead, BufReader};
 use std::net::{TcpListener, TcpStream};
 use std::thread;
 
-fn handle_client(mut stream: TcpStream) -> std::io::Result<()> {
-    let mut buffer = [0u8; 512];
-    let bytes_read = stream.read(&mut buffer)?;
+fn handle_client(stream: TcpStream) -> std::io::Result<()> {
+    let mut writer = stream.try_clone()?;
+    let mut reader = BufReader::new(stream);
 
-    if bytes_read == 0 {
-        return Ok(());
-    }
+    let mut message = String::new();
 
-    let received = String::from_utf8_lossy(&buffer[..bytes_read]);
-    
+    loop {
+        message.clear();
 
-    if received.trim() == "Hello Server" {
-        println!("[TC]Server received: {received}");
-        let reply = b"Hello Client\n";
-       
-        print!("Server replying: ");
-        
-        let data = String::from_utf8_lossy(&reply[..reply.len()]);
-        print!("{data}");
+        let bytes_read = reader.read_line(&mut message)?;
 
-        std::io::stdout().flush()?;
-        stream.write_all(reply)?;
-        stream.flush()?;
-    } 
-    let mut buffer = [0u8; 512];
-    let bytes_read = stream.read(&mut buffer)?;
-    let received = String::from_utf8_lossy(&buffer[..bytes_read]);
-    
-    if received.trim() == "How are you" {
-        println!("\n[TC]Server received: {received}");
-        let reply2 = b"I'm fine, how about you\n";
-        
-        print!("Server replying: ");
-        let data = String::from_utf8_lossy(&reply2[..reply2.len()]);
-        print!("{data}");
+        if bytes_read == 0 {
+            println!("Client disconnected");
+            break;
+        }
 
-        std::io::stdout().flush()?;
-        stream.write_all(reply2)?;
-        stream.flush()?;
-        
-    }else{  
-         println!("\n[UC]Server received: {received}");
-         println!("replaying to [UC] unknown clients is frobbiden");
+        match message.trim() {
+            "Hello Server" => {
+                println!("[TC] Server received: {message}");
+                writer.write_all(b"Hello Client\n")?;
+                writer.flush()?;
+            }
+            "How are you" => {
+                println!("[TC] Server received: {message}");
+                writer.write_all(b"I'm fine, how about you\n")?;
+                writer.flush()?;
+            }
+            _ => {
+                println!("[UC] Server received: {message}");
+                writer.write_all(b"Replying to unknown clients is forbidden\n")?;
+                writer.flush()?;
+
+            }
+        }
     }
 
     Ok(())
