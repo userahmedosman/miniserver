@@ -1,40 +1,64 @@
-use std::io::{Write};
-use std::io::{BufRead, BufReader};
-use std::net::TcpStream;
+use std::{
+    io::{self, BufRead, BufReader, Write},
+    net::TcpStream,
+    thread,
+};
 
-
-fn main() -> std::io::Result<()> {
+fn main() -> io::Result<()> {
     let stream = TcpStream::connect("127.0.0.1:7878")?;
 
-    let mut writer = stream.try_clone()?;
-    let mut reader = BufReader::new(stream);
+    // Clone the connection for receiving.
+    let receive_stream = stream.try_clone()?;
 
-    let stdin = std::io::stdin();
+    // Receiving thread
+    thread::spawn(move || {
+        let mut reader = BufReader::new(receive_stream);
+        let mut message = String::new();
 
+        loop {
+            message.clear();
+
+            match reader.read_line(&mut message) {
+                Ok(0) => {
+                    println!("Server disconnected");
+                    break;
+                }
+                Ok(_) => {
+                    print!("\r\x1B[2K");
+                    print!("\n{message}");
+                    print!("message: ");
+                    io::stdout().flush().unwrap();
+                   
+                }
+                Err(error) => {
+                    eprintln!("Receive error: {error}");
+                    break;
+                }
+            }
+        }
+    });
+
+    // Main thread handles sending
+    let mut writer = stream;
+    let stdin = io::stdin();
+    
+    let mut input  = stdin.lock();
 
     loop {
         let mut message = String::new();
-        print!("Message: ");
-        std::io::stdout().flush()?;
-        stdin.read_line(&mut message)?;
+
+        print!("message: ");
+        io::stdout().flush()?;
+        if input.read_line(&mut message)? == 0{
+            break;
+        }
 
         if message.trim() == "exit" {
-            println!("Exiting");
-            std::process::exit(0);
+            break;
         }
+
         writer.write_all(message.as_bytes())?;
-        writer.flush()?;
-
-        let mut response = String::new();
-
-        let bytes_read = reader.read_line(&mut response)?;
-        if bytes_read == 0 {
-            println!("\nNo replay from server, very sad !!!");
-            return Ok(());
-        } else {
-            println!("\nClient received: {response}");
-        }
     }
 
     Ok(())
-} 
+}

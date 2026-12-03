@@ -1,39 +1,64 @@
-use std::io::{Write};
-use std::io::{BufRead, BufReader};
-use std::net::TcpStream;
+use std::{
+    io::{self, BufRead, BufReader, Write},
+    net::TcpStream,
+    thread,
+};
 
-fn main() -> std::io::Result<()> {
+fn main() -> io::Result<()> {
     let stream = TcpStream::connect("127.0.0.1:7878")?;
-    let mut writer = stream.try_clone()?;
-    let mut reader = BufReader::new(stream);
 
-    let message = b"Hello Server\n";
-    print!("Client sending: ");
+    // Clone the connection for receiving.
+    let receive_stream = stream.try_clone()?;
+
+    // Receiving thread
+    thread::spawn(move || {
+        let mut reader = BufReader::new(receive_stream);
+        let mut message = String::new();
+
+        loop {
+            message.clear();
+
+            match reader.read_line(&mut message) {
+                Ok(0) => {
+                    println!("Server disconnected");
+                    break;
+                }
+                Ok(_) => {
+                    // terminal message UI correction regex
+                    print!("\r\x1B[2K");
+                    print!("\n{message}");
+                    print!("message: ");
+                    io::stdout().flush().unwrap();
+                }
+                Err(error) => {
+                    eprintln!("Receive error: {error}");
+                    break;
+                }
+            }
+        }
+    });
+
+    // Main thread handles sending
+    let mut writer = stream;
+    let stdin = io::stdin();
     
-    let data = String::from_utf8_lossy(&message[..message.len()]);
-    print!("{data}");
-    writer.write_all(message)?;
+    let mut input  = stdin.lock();
 
-    // second stream message
-    let message = b"How are you\n";
-    print!("\nClient sending: ");
-    writer.write_all(message)?;
-    let data = String::from_utf8_lossy(&message[..message.len()]);
-    print!("{data}");
-    writer.flush()?;
+    loop {
+        let mut message = String::new();
 
-    let mut response = String::new();
-    let _ = reader.read_line(&mut response)?;
+        print!("message: ");
+        io::stdout().flush()?;
 
-    if response.trim() == "Hello Client"{
-        println!("\nClient received: {response}");
-    }
+        if input.read_line(&mut message)? == 0{
+            break;
+        }
 
-    let mut response = String::new();
-    let _ = reader.read_line(&mut response)?;
+        if message.trim() == "exit" {
+            break;
+        }
 
-    if response.trim() == "I'm fine, how about you"{
-        println!("Client received: {response}");
+        writer.write_all(message.as_bytes())?;
     }
 
     Ok(())
