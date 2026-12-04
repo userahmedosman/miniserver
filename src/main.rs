@@ -2,19 +2,13 @@ use std::collections::HashMap;
 use std::io::{Write};
 use std::io::{BufRead, BufReader};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
-use std::thread;
-// use miniserver::*;
+use miniserver::*;
 
-type Clients = Arc<Mutex<HashMap<String, Arc<Mutex<TcpStream>>>>>;
-
-fn handle_client(stream: TcpStream, client_id:String, target_id:String, clients:Clients) -> std::io::Result<()> {
-    // let  writer = stream.try_clone()?;
+fn handle_client(stream: TcpStream) -> std::io::Result<()> {
+    let mut writer = stream.try_clone()?;
     let mut reader = BufReader::new(stream);
 
     let mut message = String::new();
-
-   
 
     loop {
         message.clear();
@@ -22,25 +16,29 @@ fn handle_client(stream: TcpStream, client_id:String, target_id:String, clients:
         let bytes_read = reader.read_line(&mut message)?;
 
         if bytes_read == 0 {
-            println!("{client_id} Client disconnected");
+            println!("Client disconnected");
             break;
         }
-        let recipient = {
-            let  clients = clients.lock().unwrap(); 
-            clients.get(&target_id).cloned()
-        };
 
-        match recipient {
-            Some(recipient)=>{
-                let mut writer = recipient.lock().unwrap();
-                writer.write_all(format!("{client_id}: {message}").as_bytes())?;
+        match message.trim() {
+            "Hello Server" => {
+                println!("[TC] Server received: {message}");
+                writer.write_all(b"Hello Client\n")?;
                 writer.flush()?;
             }
-            None =>{
-                println!("Recipient {target_id} is not connected!");
+            "How are you" => {
+                println!("[TC] Server received: {message}");
+                writer.write_all(b"I'm fine, how about you\n")?;
+                writer.flush()?;
+            }
+            _ => {
+                println!("[UC] Server received: {message}");
+                let reply = "Thanks for your messaging\n";
+                println!("Server reply: {reply}");
+                writer.write_all(reply.as_bytes())?;
+                writer.flush()?;
             }
         }
-
     }
 
     Ok(())
@@ -49,31 +47,14 @@ fn handle_client(stream: TcpStream, client_id:String, target_id:String, clients:
 fn main() -> std::io::Result<()> {
     let listener = TcpListener::bind("127.0.0.1:7878")?;
     println!("Server listening on 127.0.0.1:7878");
-    // let pool = ThreadPool::new(4);
-    let clients:Clients = Arc::new(Mutex::new(HashMap::new()));
-    let mut client_counter = 0;
+    let pool = ThreadPool::new(4); // fixed thread pool
+
     for incoming in listener.incoming() {
         match incoming {
             Ok(stream) => {
-                client_counter+=1;
 
-                if client_counter > 2{
-                    println!("only two clients are allowed");
-                    continue;
-                }
-                let (client_id, target_id) = if client_counter == 1{
-                    ("C1".to_string(), "C2".to_string())
-                }else{
-                    ("C2".to_string(), "C1".to_string())
-                };
-                let writer = Arc::new(Mutex::new(stream.try_clone()?));
-                clients.lock().unwrap().insert(client_id.clone(), writer);
-
-                println!("Registered: {client_id}");
-               
-                let clients_for_thread = Arc::clone(&clients);
-                thread::spawn(move || {
-                    if let Err(err) = handle_client(stream, client_id, target_id, clients_for_thread) {
+                pool.execute(move || {
+                    if let Err(err) = handle_client(stream) {
                     eprintln!("Client error: {err}");
                     }
                 });

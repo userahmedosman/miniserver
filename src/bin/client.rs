@@ -1,64 +1,32 @@
-use std::{
-    io::{self, BufRead, BufReader, Write},
-    net::TcpStream,
-    thread,
-};
+use std::io::{self, BufRead, BufReader, Write};
+use std::net::TcpStream;
 
 fn main() -> io::Result<()> {
-    let stream = TcpStream::connect("127.0.0.1:7878")?;
-
-    // Clone the connection for receiving.
-    let receive_stream = stream.try_clone()?;
-
-    // Receiving thread
-    thread::spawn(move || {
-        let mut reader = BufReader::new(receive_stream);
-        let mut message = String::new();
-
-        loop {
-            message.clear();
-
-            match reader.read_line(&mut message) {
-                Ok(0) => {
-                    println!("Server disconnected");
-                    break;
-                }
-                Ok(_) => {
-                    // terminal message UI correction regex
-                    print!("\r\x1B[2K");
-                    print!("\n{message}");
-                    print!("message: ");
-                    io::stdout().flush().unwrap();
-                }
-                Err(error) => {
-                    eprintln!("Receive error: {error}");
-                    break;
-                }
-            }
-        }
-    });
-
-    // Main thread handles sending
-    let mut writer = stream;
+    let mut stream = TcpStream::connect("127.0.0.1:7878")?;
+    let mut reader = BufReader::new(stream.try_clone()?);
     let stdin = io::stdin();
-    
-    let mut input  = stdin.lock();
 
     loop {
         let mut message = String::new();
 
-        print!("message: ");
-        io::stdout().flush()?;
-
-        if input.read_line(&mut message)? == 0{
-            break;
-        }
+        println!("Enter a message (type 'exit' to quit):");
+        stdin.lock().read_line(&mut message)?;
 
         if message.trim() == "exit" {
             break;
         }
 
-        writer.write_all(message.as_bytes())?;
+        stream.write_all(message.as_bytes())?;
+
+        let mut reply = String::new();
+        reader.read_line(&mut reply)?;
+
+        if reply.is_empty() {
+            println!("Server disconnected.");
+            break;
+        }
+
+        print!("Server: {reply}");
     }
 
     Ok(())
